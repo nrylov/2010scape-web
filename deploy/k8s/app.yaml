@@ -33,6 +33,12 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:17-alpine
+          command: [sh, -c, "until pg_isready -h 2010scape-web-postgres -U 2010scape -d 2010scape_web; do sleep 1; done"]
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 100m, memory: 64Mi } }
+          securityContext: { runAsUser: 70, runAsGroup: 70, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
       containers:
         - name: website
           image: __IMAGE__
