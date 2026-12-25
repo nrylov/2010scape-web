@@ -94,6 +94,42 @@ export const sampleHiscores: HiscoresProvider = {
   },
 };
 
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** Live ranks from the game server's read-only /hiscores API, cached for a minute. */
+export function gameHiscores(baseUrl: string, fetcher: Fetch = fetch): HiscoresProvider {
+  const base = baseUrl.replace(/\/+$/, "");
+  const cache = new Map<string, { expires: number; value: any }>();
+  async function read(path: string): Promise<any> {
+    const hit = cache.get(path);
+    if (hit && hit.expires > Date.now()) return hit.value;
+    const response = await fetcher(base + path, { signal: AbortSignal.timeout(2000), redirect: "error" });
+    const body = await response.json().catch(() => undefined) as any;
+    // A versioned 404 means "not ranked"; any other 404 is a game server without this API.
+    if (body?.version !== 1 || !(response.ok || response.status === 404)) throw new Error(`game hiscores returned ${response.status}`);
+    const value = response.ok ? body : undefined;
+    if (cache.size >= 500) cache.clear();
+    cache.set(path, { expires: Date.now() + 60_000, value });
+    return value;
+  }
+  const count = (value: unknown) => { if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error("malformed game hiscores response"); return value as number; };
+  const row = (value: any) => ({ rank: count(value?.rank), level: count(value?.level), experience: count(value?.experience) });
+  return {
+    dataLabel: "Live ranks from the 2010scape world, updated every minute",
+    async leaderboard(skill, page, pageSize) {
+      const body = await read(`/hiscores?skill=${skill.id}&page=${page}&pageSize=${pageSize}`);
+      return { total: count(body?.total), rows: body.rows.map((entry: any) => ({ ...row(entry), name: String(entry.name) })) };
+    },
+    async player(name) {
+      const body = await read(`/hiscores/player?name=${encodeURIComponent(name.toLowerCase())}`);
+      if (!body) return;
+      const rows = HISCORE_SKILLS.map(skill => ({ ...row(body.skills.find((s: any) => s.id === skill.id)), name: String(body.name), skill }));
+      const overall = rows[0]!;
+      return { name: overall.name, totalLevel: overall.level, totalExperience: overall.experience, skills: rows.slice(1) };
+    },
+  };
+}
+
 function selectedSkill(value: string | null) {
   return HISCORE_SKILLS.find(skill => skill.key === value?.toLowerCase() || String(skill.id) === value) ?? HISCORE_SKILLS[0]!;
 }
@@ -124,7 +160,7 @@ function playerPane(player: HiscorePlayer | undefined, label: string) {
   return `<div id="scores_head" class="subsectionHeader" style="padding:0"><img style="margin-top:3px" class="miniimg_list" src="/assets/site/img/hiscores/skill_icon_overall1eccb.gif" alt="Overall icon"> ${escape(player.name)} Hiscores</div><p class="hiscores-data-note">${escape(label)}</p><p>Overall level: ${number(player.totalLevel)} &nbsp; Overall XP: ${number(player.totalExperience)}</p><table class="table_back"><thead><tr class="table_header"><th class="rankHead">Rank</th><th class="nameHead">Skill</th><th class="levelHead">Level</th><th class="xpHead">XP</th></tr></thead><tbody>${player.skills.map((row, index) => `<tr class="row row${index + 1}"${index === player.skills.length - 1 ? ' id="lastRow"' : ""}><td class="rankCol">${number(row.rank)}</td><td class="alL">${escape(row.skill.name)}</td><td class="alL">${number(row.level)}</td><td class="alL">${number(row.experience)}</td></tr>`).join("")}</tbody></table>`;
 }
 function searchPane(skill: HiscoreSkill) {
-  return `<div class="subsectionHeader search_title">Search by Name</div><div class="search_small"><form action="/hiscores/player" method="get" class="no_margin"><input id="search_name" class="textinput text" maxlength="12" type="text" name="user1" value=""><input type="submit" name="submit" class="buttonmedium" value="Search"></form></div><div class="subsectionHeader search_title">Search by rank</div><div class="search_small"><form action="/hiscores" method="get" class="no_margin"><input id="search_rank" class="textinput text" maxlength="12" type="number" min="1" name="rank" value=""><input type="hidden" name="skill" value="${escape(skill.key)}"><input type="submit" name="submit" class="buttonmedium" value="Search"></form></div><div class="subsectionHeader search_title">Compare Users</div><div class="search_large"><p>Compare profiles from the hiscores.</p></div><div class="subsectionHeader search_title">Friends Hiscores</div><div class="search_large" id="friends_search"><div class="friendsContent">Friends hiscores are not available in this preview.</div></div>`;
+  return `<div class="subsectionHeader search_title">Search by Name</div><div class="search_small"><form action="/hiscores/player" method="get" class="no_margin"><input id="search_name" class="textinput text" maxlength="12" type="text" name="user1" value=""><input type="submit" name="submit" class="buttonmedium" value="Search"></form></div><div class="subsectionHeader search_title">Search by rank</div><div class="search_small"><form action="/hiscores" method="get" class="no_margin"><input id="search_rank" class="textinput text" maxlength="12" type="number" min="1" name="rank" value=""><input type="hidden" name="skill" value="${escape(skill.key)}"><input type="submit" name="submit" class="buttonmedium" value="Search"></form></div>`;
 }
 
 /** Render the original archived 2010 Hiscores shell with provider-backed rows. */
@@ -150,11 +186,18 @@ export async function handleHiscores(request: Request, archive: Pick<ArchiveSite
   const template = await archive?.template("services.runescape.com", "m=hiscore/hiscores.html");
   if (!template) return new Response("Hiscores archive template is unavailable.", { status: 503, headers });
   const skill = selectedSkill(url.searchParams.get("skill"));
-  const firstPage = playerName === undefined ? await provider.leaderboard(skill, 1, PAGE_SIZE) : undefined;
-  const total = firstPage?.total ?? 0;
-  const page = pageNumber(url, total);
-  const rows = playerName === undefined ? (page === 1 ? firstPage!.rows : (await provider.leaderboard(skill, page, PAGE_SIZE)).rows) : [];
-  const player = playerName === undefined ? undefined : await provider.player(playerName);
+  let total = 0, page = 1, rows: HiscoreRank[] = [], player: HiscorePlayer | undefined;
+  try {
+    if (playerName === undefined) {
+      const firstPage = await provider.leaderboard(skill, 1, PAGE_SIZE);
+      total = firstPage.total;
+      page = pageNumber(url, total);
+      rows = page === 1 ? firstPage.rows : (await provider.leaderboard(skill, page, PAGE_SIZE)).rows;
+    } else player = await provider.player(playerName);
+  } catch (error) {
+    console.error(`[hiscores] ${error instanceof Error ? error.message : "Unknown error"}`);
+    return new Response("The hiscores are temporarily unavailable.", { status: 503, headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" } });
+  }
   const title = playerName === undefined ? `${skill.name} Hiscores` : `Hiscores for ${playerName}`;
   const content = await new HTMLRewriter()
     .on("title", { element(e) { e.setInnerContent(`${title} - 2010scape`, { html: true }); } })

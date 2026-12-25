@@ -1,0 +1,37 @@
+# Own Envoy, created by the Envoy Gateway controller already in the cluster (as for the browser client).
+# Port 8480 becomes a LoadBalancer Service, which OrbStack publishes on every interface of the Mac.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: 2010scape-web
+  labels: { app.kubernetes.io/part-of: 2010scape-web }
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: { name: 2010scape-web, namespace: 2010scape-web }
+spec:
+  gatewayClassName: 2010scape-web
+  listeners:
+    - name: https
+      port: 8480
+      protocol: HTTPS
+      tls: { mode: Terminate, certificateRefs: [{ kind: Secret, name: 2010scape-web-tls }] }
+      allowedRoutes: { namespaces: { from: Same } }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: 2010scape-web, namespace: 2010scape-web }
+spec:
+  parentRefs: [{ name: 2010scape-web, sectionName: https }]
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: / } }]
+      backendRefs: [{ name: 2010scape-web, port: 80 }]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata: { name: 2010scape-web, namespace: 2010scape-web }
+spec:
+  targetRefs: [{ group: gateway.networking.k8s.io, kind: Gateway, name: 2010scape-web }]
+  tls: { minVersion: "1.2" }

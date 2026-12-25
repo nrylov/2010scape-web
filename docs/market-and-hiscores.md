@@ -2,8 +2,8 @@
 
 The Grand Exchange pages show live guide prices and completed-trade history
 from the game world when `GAME_MARKET_URL` is set. Without it they fall back to
-a clearly labeled sample catalogue. Hiscores remain a labeled preview. Neither
-page reads character files.
+a clearly labeled sample catalogue. Hiscores are live when
+`GAME_HISCORES_URL` is set. Neither page reads character files.
 
 ## Grand Exchange
 
@@ -61,14 +61,13 @@ page. These values are not historical RuneScape prices.
 ## Hiscores
 
 `/hiscores` reuses the original 2010 hiscores page, its skill icons, tables and
-search controls. It supports Overall plus all 25 October 2010 skills including
-Dungeoneering, name lookup, rank lookup, pagination and individual sample
-profiles. Sample rows and profiles agree on ranks, levels, experience and totals.
-Use a visible `SampleNN` name from the table to inspect a profile.
-
-`HiscoresProvider` in `src/hiscores.ts` accepts a later database or external
-service. Public accounts, live character ingestion, friends hiscores and profile
-comparison are deferred. No game-save volume should be mounted into the website.
+search controls, for Overall and all 25 skills. With `GAME_HISCORES_URL` (the
+game HTTP base URL) it reads the game server's `/hiscores` and
+`/hiscores/player` API, which exposes only names, levels and experience of
+characters that have gained experience. Responses are cached for a minute. A
+game server without that API, or an unreachable one, gives 503 rather than
+sample ranks. Without the setting, labeled sample ranks are shown. No game-save
+volume is mounted into the website.
 
 ## Verification
 

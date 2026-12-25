@@ -1,4 +1,4 @@
-import { handleHiscores } from "./hiscores";
+import { handleHiscores, gameHiscores, sampleHiscores } from "./hiscores";
 import { handleExchange, gameMarket, samplePrices } from "./exchange";
 import { createForum } from "./forum";
 import {renderContent, type ContentFormat} from "./richtext";
@@ -15,6 +15,9 @@ export interface Config {
   gameStatusUrl?: string;
   gameMarketUrl?: string;
   downloadUrl?: string;
+  gameHiscoresUrl?: string;
+  /** Browser client. ":8470" keeps the hostname the visitor used. */
+  webClientUrl?: string;
   archiveRoot?: string;
 }
 const digest = (text: string) =>
@@ -23,6 +26,9 @@ const token = () => crypto.randomUUID() + crypto.randomUUID();
 export async function createApp(config: Config = {}) {
   const store = await Store.open(config.databaseUrl);
   const archive = await ArchiveSite.load(config.archiveRoot);
+  const hiscores = config.gameHiscoresUrl ? gameHiscores(config.gameHiscoresUrl) : sampleHiscores;
+  // More than one name can reach the site (tailnet, LAN address, .local).
+  const origins = config.siteOrigin?.split(",").map(value => new URL(value.trim()).origin);
   const market = config.gameMarketUrl ? gameMarket(config.gameMarketUrl) : samplePrices;
   const adminEnabled = !!(config.adminPasswordHash || config.adminPassword);
   const passwordHash =
@@ -67,7 +73,7 @@ export async function createApp(config: Config = {}) {
     await store.sql`INSERT INTO sessions VALUES (${digest(raw)}, ${csrf}, ${admin ? 1 : 0}, ${now + 8 * 3600_000})`;
     return { raw, csrf };
   }
-  const forum = await createForum({sql: store.sql, archive, siteOrigin: config.siteOrigin, loginPath: "/admin/login", headers,
+  const forum = await createForum({sql: store.sql, archive, siteOrigin: origins, loginPath: "/admin/login", headers,
     authenticate: async req => {
       const admin = await session(req);
       if (admin?.admin === 1) return {id: 'website-administrator', name: '2010scape team', role: 'admin', csrf: admin.csrf};
@@ -127,7 +133,7 @@ export async function createApp(config: Config = {}) {
         const response = await archive.serve(req);
         if (response) return response;
       }
-      const hiscoresResponse = await handleHiscores(req, archive);
+      const hiscoresResponse = await handleHiscores(req, archive, hiscores);
       if (hiscoresResponse) return hiscoresResponse;
       const exchangeResponse = await handleExchange(req, archive, market);
       if (exchangeResponse) return exchangeResponse;
@@ -168,15 +174,18 @@ export async function createApp(config: Config = {}) {
         }
       }
       if (req.method === "GET" && path === "/play") {
-        let download = "";
-        try {
-          const link = new URL(config.downloadUrl || "");
-          if (["http:", "https:"].includes(link.protocol))
-            download = `<a class="gold-button" href="${escape(link.href)}">Download the game client</a>`;
-        } catch {}
+        const link = (value: string | undefined, label: string) => {
+          try {
+            const target = new URL(/^:\d{1,5}$/.test(value ?? "") ? `https://${url.hostname}${value}/` : value || "");
+            if (["http:", "https:"].includes(target.protocol)) return `<a class="gold-button" href="${escape(target.href)}">${label}</a>`;
+          } catch {}
+          return "";
+        };
+        const web = link(config.webClientUrl, "Play in your browser");
+        const download = link(config.downloadUrl, "Download the Java client");
         return page(
           "Play 2010scape",
-          `<section class="panel"><h1>Your adventure starts here</h1><p>2010scape uses the original revision 623 Java client.</p>${download || '<div class="notice">A public client download has not been configured yet. Ask the server operator for the current client package and connection details.</div>'}<h2>Getting started</h2><ol><li>Obtain the client package from the server operator${download ? " using the download above" : ""}.</li><li>Follow the Java runtime and launcher instructions supplied with that package.</li><li>Use the world address supplied by the operator, then launch the client and log in.</li></ol><p>Account creation and access are managed by the game server. This website does not create game accounts.</p><p><a href="/status">Check the current server status ›</a></p></section>`,
+          `<section class="panel"><h1>Your adventure starts here</h1><p>2010scape is a revision 623 (October 2010) world.</p>${web || download ? `<p>${web} ${download}</p>` : '<div class="notice">A game client has not been configured yet. Ask the server operator how to connect.</div>'}<h2>Getting started</h2><ol><li>${web ? "Open the browser client; there is nothing to install." : "Get the game client."}</li><li>Choose a username and password at the login screen. A new username creates your account the first time you log in.</li><li>Remember your password: this website cannot reset it.</li></ol><p><a href="/status">Check the current server status ›</a></p></section>`,
           200,
           "Play",
         );
@@ -231,12 +240,9 @@ export async function createApp(config: Config = {}) {
               413,
             );
           const form = new URLSearchParams(text);
-          const expected = config.siteOrigin
-            ? new URL(config.siteOrigin).origin
-            : url.origin;
           if (
             !auth ||
-            req.headers.get("origin") !== expected ||
+            !(origins ?? [url.origin]).includes(req.headers.get("origin") ?? "") ||
             form.get("csrf") !== auth.csrf
           )
             return page(

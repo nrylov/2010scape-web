@@ -12,7 +12,7 @@ export interface ForumDependencies {
   archive?: ArchiveSite;
   authenticate(request: Request): Promise<ForumActor | undefined>;
   /** Public origin, when behind a reverse proxy. */
-  siteOrigin?: string;
+  siteOrigin?: string | string[];
   loginPath?: string;
   headers?: HeadersInit;
 }
@@ -68,7 +68,7 @@ export async function createForum(deps: ForumDependencies) {
       const base={actor,loginPath:signIn(url.pathname+url.search)};
       if(req.method==="POST") {
         if(!actor)throw new ForumError("Log in before posting.",401);
-        if(req.headers.get("origin")!==(deps.siteOrigin??url.origin))throw new ForumError("Invalid request origin.",403);
+        if(![deps.siteOrigin??url.origin].flat().includes(req.headers.get("origin")??""))throw new ForumError("Invalid request origin.",403);
         const data=await readForm(req);
         if(!same(data.get("csrf")??"",actor.csrf))throw new ForumError("Your form has expired. Reload the page and try again.",403);
         const body=data.get("body")??"";
