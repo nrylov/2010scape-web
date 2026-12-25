@@ -1,3 +1,4 @@
+import { lookupBudget } from "./lookup-budget";
 import type { ArchiveSite } from "./archive";
 
 export interface HiscoreSkill {
@@ -100,9 +101,11 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 export function gameHiscores(baseUrl: string, fetcher: Fetch = fetch): HiscoresProvider {
   const base = baseUrl.replace(/\/+$/, "");
   const cache = new Map<string, { expires: number; value: any }>();
+  const lookups = lookupBudget();
   async function read(path: string): Promise<any> {
     const hit = cache.get(path);
     if (hit && hit.expires > Date.now()) return hit.value;
+    if (path.startsWith("/hiscores/player") && !lookups()) throw new Error("too many player lookups just now");
     const response = await fetcher(base + path, { signal: AbortSignal.timeout(2000), redirect: "error" });
     const body = await response.json().catch(() => undefined) as any;
     // A versioned 404 means "not ranked"; any other 404 is a game server without this API.

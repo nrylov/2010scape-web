@@ -62,18 +62,20 @@ export async function createForum(deps: ForumDependencies) {
     let actor: ForumActor|undefined;
     try {
       if(!["GET","HEAD","POST"].includes(req.method))return new Response("Method not allowed",{status:405,headers:{Allow:"GET, HEAD, POST"}});
+      // Checked first, so a request from elsewhere never makes the site ask the game about a session.
+      if(req.method==="POST"&&![deps.siteOrigin??url.origin].flat().includes(req.headers.get("origin")??""))throw new ForumError("Invalid request origin.",403);
       const authenticated=await deps.authenticate(req);
       actor=authenticated?await store.identify(authenticated):undefined;
       const mod=actor?moderator(actor):false, head=req.method==="HEAD";
       const base={actor,loginPath:signIn(url.pathname+url.search)};
       if(req.method==="POST") {
         if(!actor)throw new ForumError("Log in before posting.",401);
-        if(![deps.siteOrigin??url.origin].flat().includes(req.headers.get("origin")??""))throw new ForumError("Invalid request origin.",403);
         const data=await readForm(req);
         if(!same(data.get("csrf")??"",actor.csrf))throw new ForumError("Your form has expired. Reload the page and try again.",403);
         const body=data.get("body")??"";
         if(path==="/forums/preview") {
           if(body.length>20000)throw new ForumError("The post is too large.");
+          await store.rate(`preview:${actor.id}`,30);
           return Response.json({html:renderRichText(body,0,mod)},{headers:{"Cache-Control":"no-store"}});
         }
         const create=/^\/forums\/boards\/([a-z0-9-]{1,64})\/threads$/.exec(path);
@@ -81,7 +83,12 @@ export async function createForum(deps: ForumDependencies) {
         const edit=/^\/forums\/posts\/([a-f0-9-]{36})\/edit$/.exec(path);
         const moderation=/^\/forums\/(threads|posts)\/([a-f0-9-]{36})\/moderate$/.exec(path);
         if(create||reply||edit) {
-          await store.rate(`account:${actor.id}`,10); await store.rate(`ip:${ip}`,30);
+          // The second limit is shared by everyone behind the proxy, so nothing that is going to be refused
+          // may spend it, and it never holds up a moderator.
+          if(actor.role==="banned")throw new ForumError("This account cannot post on the forums.",403);
+          await store.rate(`account:${actor.id}`,10);
+          if(!body.trim()||body.length>20000)throw new ForumError("Write a post of up to 20,000 characters.");
+          if(!mod)await store.rate(`ip:${ip}`,30);
           if(create) {
             const id=await store.create(actor,create[1]!,data.get("title")??"",body);
             return redirect(`/forums/threads/${id}`);

@@ -1,3 +1,4 @@
+import {lookupBudget} from "./lookup-budget";
 import type { ArchiveSite } from './archive';
 import { escape, layout } from './view';
 
@@ -53,6 +54,7 @@ const isVolume=(n:unknown)=>count(n)||(typeof n==='string'&&/^\d{1,40}$/.test(n)
 export function gameMarket(baseUrl:string,options:{fetch?:typeof fetch;now?:()=>number;ttlMs?:number;timeoutMs?:number}={}):PriceHistorySource{
   const base=baseUrl.replace(/\/*$/,'/'),get=options.fetch??fetch,ttl=options.ttlMs??60_000,now=options.now??Date.now;
   const cache=new Map<string,{expires:number;value:Promise<any>}>();
+  const searches=lookupBudget();
   async function load(path:string){
     let response:Response;
     try{response=await get(new URL(path,base),{signal:AbortSignal.timeout(options.timeoutMs??2000),headers:{Accept:'application/json'},redirect:'error'});}
@@ -66,6 +68,7 @@ export function gameMarket(baseUrl:string,options:{fetch?:typeof fetch;now?:()=>
   function cached(path:string){
     const hit=cache.get(path),at=Date.now();
     if(hit&&hit.expires>at)return hit.value;
+    if(path.startsWith('market/items?query=')&&!path.endsWith('=')&&!searches())return Promise.reject(new MarketUnavailable('Too many searches just now'));
     if(cache.size>500)for(const [key,entry] of cache)if(entry.expires<=at)cache.delete(key);
     const value=load(path);cache.set(path,{expires:at+ttl,value});value.catch(()=>cache.delete(path));
     return value;

@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_BYTES } from "./uploads";
 import { createApp } from "./app";
 const app = await createApp({
   databaseUrl: process.env.DATABASE_URL,
@@ -9,7 +10,6 @@ const app = await createApp({
   siteOrigin: process.env.SITE_ORIGIN,
   gameStatusUrl: process.env.GAME_STATUS_URL,
   gameMarketUrl: process.env.GAME_MARKET_URL,
-  downloadUrl: process.env.DOWNLOAD_URL,
   gameApiUrl: process.env.GAME_API_URL,
   gameApiToken: process.env.GAME_API_TOKEN,
   webClientUrl: process.env.WEB_CLIENT_URL,
@@ -18,7 +18,8 @@ const app = await createApp({
 const server = Bun.serve({
   port: Number(process.env.PORT || 3000),
   hostname: process.env.BIND_HOST || "0.0.0.0",
-  maxRequestBodySize: 100_000,
+  // Room for a picture upload; every other form checks its own smaller limit.
+  maxRequestBodySize: MAX_UPLOAD_BYTES,
   fetch: (req, server) =>
     app.handle(req, server.requestIP(req)?.address ?? "unknown"),
 });

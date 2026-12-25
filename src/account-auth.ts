@@ -81,6 +81,8 @@ export async function createAccountAuth(deps: AccountAuthDependencies) {
 
   async function rate(key: string, limit: number) {
     const at = now(), expiry = at + WINDOW;
+    // Invented names each leave a row; clearing here keeps the table to one window's worth.
+    await deps.sql`DELETE FROM account_auth_limits WHERE expires_at<${at}`;
     const rows = await deps.sql`INSERT INTO account_auth_limits(id,attempts,expires_at) VALUES(${key},1,${expiry}) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN account_auth_limits.expires_at<${at} THEN 1 ELSE account_auth_limits.attempts+1 END, expires_at=CASE WHEN account_auth_limits.expires_at<${at} THEN ${expiry} ELSE account_auth_limits.expires_at END RETURNING attempts`;
     if (Number(rows[0].attempts) > limit) throw new AuthError("Too many sign-in attempts. Please try again in 15 minutes.", 429);
   }
@@ -170,7 +172,6 @@ export async function createAccountAuth(deps: AccountAuthDependencies) {
         const token = random(), at = now();
         await sqlTransaction(deps.sql, async tx => {
           await tx`DELETE FROM account_sessions WHERE expires_at<${at} OR token_hash=${digest(cookie(req, SESSION))}`;
-          await tx`DELETE FROM account_auth_limits WHERE expires_at<${at} OR id=${limit}`;
           await tx`INSERT INTO account_sessions(token_hash,account_id,name,csrf,stamp,checked_at,expires_at) VALUES(${digest(token)},${identity.account},${identity.name},${random()},${identity.stamp},${at},${at + LIFETIME})`;
         });
         responseHeaders.append("Set-Cookie", setCookie(SESSION, token, LIFETIME / 1000));

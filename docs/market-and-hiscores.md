@@ -1,9 +1,9 @@
 # Grand Exchange and hiscores
 
 The Grand Exchange pages show live guide prices and completed-trade history
-from the game world when `GAME_MARKET_URL` is set. Without it they fall back to
+from the game world when `GAME_API_URL` and `GAME_API_TOKEN` are set (preferred; see [game accounts](game-accounts.md)) or, for a game server without that API, `GAME_MARKET_URL`. Without it they fall back to
 a clearly labeled sample catalogue. Hiscores are live when
-`GAME_HISCORES_URL` is set. Neither page reads character files.
+`GAME_API_URL` is set. Neither page reads character files.
 
 ## Grand Exchange
 
@@ -61,7 +61,7 @@ page. These values are not historical RuneScape prices.
 ## Hiscores
 
 `/hiscores` reuses the original 2010 hiscores page, its skill icons, tables and
-search controls, for Overall and all 25 skills. With `GAME_HISCORES_URL` (the
+search controls, for Overall and all 25 skills. With `GAME_API_URL` (the
 game HTTP base URL) it reads the game server's `/hiscores` and
 `/hiscores/player` API, which exposes only names, levels and experience of
 characters that have gained experience. Responses are cached for a minute. A

@@ -112,87 +112,11 @@ body.site-app-page #right {
 .site-app-content .badge { padding: 2px 8px; border: 1px solid #947c4c; }
 
 @media (max-width: 780px) {
-  #menubox,
-  #banner,
   #content,
   #footer .contain {
     width: calc(100% - 16px);
     max-width: 766px;
   }
-  #menubox { height: auto; background-color: #302d26; background-repeat: repeat-x; }
-  #menus {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-    padding: 3px;
-  }
-  #menus li.top {
-    float: none;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-  }
-  #menus li.top:last-child { grid-column: 1 / -1; }
-  #menus a.tl#login { background: linear-gradient(#404441, #080a09); }
-  #menus a.tl#login .ts { background: none; }
-  #menus a.tl,
-  #menus a.tl:visited {
-    width: 100%;
-    height: auto;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0;
-    background-color: #302d26;
-    background-image: none;
-  }
-  #menus a.tl .ts {
-    display: block;
-    width: 100%;
-    height: 23px;
-    line-height: 23px;
-    background: url("/archive/www.runescape.com/img/main/layout/menu_buttons_bg.png") left top repeat-x;
-  }
-  #menus li.top ul {
-    display: none;
-    position: static;
-    padding: 0;
-    background-color: #302d26;
-  }
-  #menus li.top:hover > ul,
-  #menus li.top:focus-within > ul {
-    display: block;
-    visibility: visible;
-  }
-  #menus li.top li { float: none; }
-  #menus a.fly {
-    width: 100%;
-    min-height: 44px;
-    height: auto;
-    overflow: visible;
-    overflow-wrap: anywhere;
-    line-height: 1.4;
-  }
-  #menus a.fly span { padding: 9px 5px; }
-  #banner {
-    height: auto;
-    aspect-ratio: 766 / 292;
-  }
-  #bannerLogo {
-    left: 25.9791%;
-    top: 15.0685%;
-    width: 48.0418%;
-    height: auto;
-  }
-  #bannerPlay {
-    left: 39.4256%;
-    top: 66.7808%;
-    width: 20.8877%;
-    height: 17.8082%;
-  }
-  #bannerPlay img { width: 100%; height: auto; }
   #content { max-width: 754px; }
   #left,
   #right {
@@ -627,7 +551,7 @@ body.site-app-page #right {
   .site-editorial-page .devblogHead,
   .site-editorial-page .devblogFoot { width:100%; max-width:100%; background-size:100% auto; }
   .site-editorial-page .devblogFoot,
-  .site-editorial-page #post .devblogFoot { padding:24px 18px 60px; }
+  .site-editorial-page #post .devblogFoot { padding:24px 18px 100px; }
   .site-editorial-page #archives { width:auto; margin-bottom:24px; }
   .site-editorial-page .devblogFoot h2 { height:auto; min-height:80px; font-size:18px; overflow-wrap:anywhere; }
   .site-editorial-page #list .listPost { height:auto; min-height:122px; overflow-wrap:anywhere; }
@@ -677,4 +601,169 @@ body.site-app-page #right {
 }
 @media(max-width:600px){
   .navigation .location,.navigation2 .location,.navigation3 .location{background:#000;padding:4px;box-sizing:border-box;min-height:24px}
+}
+
+.news-archive-link { text-align: right; }
+.editorial-pagination img { vertical-align: middle; margin: 0 2px; }
+.site-app-content .confirm input { display: inline-block; width: auto; margin-right: 6px; }
+.site-app-content .upload input { font-size: 14px; }
+
+/* ---- Phones and small tablets ------------------------------------------------
+   The 2010 header is one painting with the logo, characters and Play button
+   placed on it, so it is scaled as a whole (--s) rather than rearranged. */
+@media (max-width: 780px) {
+  :root { --s: .85; --menu: 74px; }
+}
+@media (max-width: 600px) {
+  :root { --s: .66; }
+}
+@media (max-width: 780px) {
+  html, body { overflow-x: clip; }
+
+  /* Menu: two tight rows of the original buttons inside the original frame. */
+  #menubox {
+    box-sizing: border-box;
+    width: calc(100% - 8px);
+    height: auto;
+    margin: 4px auto 0;
+    padding: 2px;
+    background: #302d26;
+    border: 2px solid;
+    border-color: #d8cfb4 #8d8266 #6f654d #b9ae90;
+  }
+  #menus { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 0; }
+  #menus li.top { grid-column: span 3; float: none; min-width: 0; margin: 0; padding: 0; }
+  #menus li.top:nth-child(n+5) { grid-column: span 4; }
+  #menubox br.clear { display: none; }
+  #menus a.tl,
+  #menus a.tl:visited {
+    width: 100%;
+    height: 31px;
+    line-height: 31px;
+    margin: 0;
+    white-space: nowrap;
+    background-size: 173.6% 447px;
+    background-position: left top;
+  }
+  #menus li.top:hover a.tl,
+  #menus li.top:focus-within a.tl,
+  #menus a.tl:hover { color: #000; background-position: left -39px; }
+  #menus a.tl .ts { display: block; background: none; }
+  #menus li.top ul {
+    display: none;
+    position: absolute;
+    z-index: 200;
+    top: 31px;
+    left: 0;
+    width: 170px;
+    padding: 2px;
+    background: #302d26;
+    border: 1px solid #b9ae90;
+  }
+  #menus li.top:nth-child(4n) ul,
+  #menus li.top:nth-child(7) ul { left: auto; right: 0; }
+  #menus li.top:hover > ul,
+  #menus li.top:focus-within > ul,
+  #menus li.top.open > ul { display: block; visibility: visible; }
+  #menus li.top li { float: none; }
+  #menus a.fly { width: 100%; height: auto; min-height: 36px; overflow: visible; line-height: 1.4; }
+  #menus a.fly span { padding: 9px 6px; }
+
+  /* Header painting and the logo / Play Now placed on it. */
+  .bodyBackgroundHead {
+    background-size: calc(1202px * var(--s)) auto;
+    background-position: center calc(var(--menu) - 31px * var(--s));
+  }
+  body.bodyBackground {
+    background-size: calc(1202px * var(--s)) auto;
+    background-position: center calc(var(--menu) + 324px * var(--s));
+  }
+  #banner,
+  #bannerNoad {
+    /* Laid out 1/--s wide and scaled back, so it ends exactly at the screen edges. */
+    width: calc(100% / var(--s));
+    max-width: none;
+    margin: 0 0 0 calc(50% - 50% / var(--s));
+    transform: scale(var(--s));
+    transform-origin: top center;
+  }
+  #banner { height: 292px; margin-bottom: calc((var(--s) - 1) * 292px); }
+  #bannerNoad { height: 161px; min-height: 0; margin-bottom: calc((var(--s) - 1) * 161px); }
+  #banner #bannerLogo { left: calc(50% - 184px); top: 44px; width: 368px; height: 220px; }
+  #banner #bannerPlay { left: calc(50% - 81px); top: 195px; width: 160px; height: 52px; }
+  #bannerNoad a { left: calc(50% - 105px); transform: none; max-width: none; }
+  .bodyBackgroundHead, .bodyBackgroundHeadAdvert { overflow-x: clip; }
+  #bannerNoad img, #banner img { max-width: none; }
+
+  /* The home page paints its own, taller header. */
+  body#navhome.bodyBackground {
+    background-size: calc(1202px * var(--s)) auto;
+    background-position: center calc(var(--menu) - 31px * var(--s));
+  }
+
+  /* Parchment scroll: keep the original edges, squeezed to the screen width. */
+  #head, #headBg, #headBoard, #headOrangeTop, #headOrangeBottom, #headImage,
+  #headShort, #langAndLogin, .navigation, .navigation2, .navigation3, #content { width: calc(100% - 16px); margin-inline: auto; }
+  #head { background-size: calc((100vw - 16px) * 1.056) 82px; }
+  #headBg { width: auto; background-size: calc((100vw - 16px) * 1.029) 83px; }
+  #scroll { background-size: calc((100vw - 16px) * 1.031) auto; }
+  #footer { background-size: calc((100vw - 16px) * 1.055) 71px; }
+  #langAndLogin { width: calc(100% - 40px); }
+
+  /* Location bar. */
+  .navigation, .navigation2, .navigation3 { width: calc(100% - 24px); padding: 4px 0; background: none; }
+  .navigation .location, .navigation2 .location, .navigation3 .location {
+    box-sizing: border-box;
+    display: block;
+    height: auto;
+    margin: 0;
+    padding: 6px 8px;
+    background: #000;
+    border: 1px solid #3f3420;
+    line-height: 1.4;
+  }
+
+  .newsJustify, .devblog, .devblogFoot, .editorial-body { text-align: left; }
+  #content input[type="image"] { min-height: 0; }
+  .exchange-page #ticker { white-space: normal; height: auto; overflow: visible; }
+  #aog { box-sizing: border-box; }
+  #aog .featureTitle, #aog .featureDesc { width: auto; right: 6px; box-sizing: border-box; }
+  /* The highlighted section uses the whole gold button, not the label inside it. */
+  #menubox #menus li.top > a.tl[id] > span.ts[class] { background: none !important; color: inherit !important; }
+  #navhome #menus #home, #navplay #menus #play, #navaccount #menus #account, #navguide #menus #guide,
+  #navcommunity #menus #community, #navhelp #menus #help, #navlogin #menus #login { color: #000; background-position: left -39px; }
+  #content .site-app-content, #content #item_additional { height: auto; }
+  #content #item_additional { overflow: hidden; }
+  #hiscores_background .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: auto; height: auto; }
+  #hiscores_background #modeSelect_back .buttons a { flex: 0 0 250px; width: 250px; height: 65px; }
+  #hiscores_background .arrow_header { display: none; }
+  #hiscores_background .arrow_back, #hiscores_background .buttons_arrows { float: none; width: auto; height: auto; background: none; display: flex; justify-content: center; gap: 24px; }
+  #content #aog.section { max-width: 310px; margin-inline: auto; }
+  #hiscores_background .table_back tr.table_header { display: table-row; width: auto; }
+  #content :has(> .inner_wallpaper) { text-align: center; }
+  #content #filterButton, #content #filterButton button { width: 209px; height: 33px; overflow: hidden; }
+  #aog .featureTitle, #aog .featureDesc, #aog .feature { max-width: 100%; }
+
+  /* Hiscores: a real table, sized to the screen. */
+  #hiscores_background #playerList_back .table_back { display: table; width: 100%; table-layout: auto; font-size: 11px; }
+  #hiscores_background #playerList_back .table_back th,
+  #hiscores_background #playerList_back .table_back td { width: auto; padding: 4px 3px; }
+}
+@media (max-width: 600px) {
+  .site-editorial-page #filter label { display: flex; width: 100%; justify-content: space-between; align-items: center; margin: 6px 0; }
+  .site-editorial-page #filter select { width: 70%; }
+  .site-editorial-page #filterAuthor, .site-editorial-page #filterProject,
+  .site-editorial-page #filterTag, .site-editorial-page #filterButton { float: none; width: 100%; }
+}
+/* A post's text decides its height in the developer blog list, so nothing overlaps. */
+.site-editorial-page #list .listPost { height: auto; min-height: 122px; overflow: hidden; }
+.site-editorial-page #list .postMeta { position: static; clear: left; padding-top: 4px; }
+/* One-column hiscores: the arrow strip becomes Previous / Next under the table. */
+@media (max-width: 600px) {
+  #hiscores_background #playerList_back .arrow_back { display: flex; justify-content: center; }
+  #hiscores_background #playerList_back .buttons_arrows a { position: static; display: flex; align-items: center; width: auto; height: 36px; padding: 0 14px; background: none; border: 1px solid #947c4c; color: #e2cca3; font-size: 0; text-decoration: none; }
+  #hiscores_background #playerList_back .buttons_arrows a span { display: none; }
+  #hiscores_background #playerList_back .buttons_arrows a::after { font-size: 12px; }
+  #hiscores_background #playerList_back #button-up::after { content: "Previous page"; }
+  #hiscores_background #playerList_back #button-down::after { content: "Next page"; }
 }

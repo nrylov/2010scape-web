@@ -42,7 +42,7 @@ Administration is disabled until configured. Set `ADMIN_PASSWORD` in your untrac
 
 News articles and `/news` lists use the original archived news templates (`newsitemc007.html`, with `newsitem13fe.html` as a fallback, and `list.html`). Developer articles and `/devblog` lists use the original `view_postfe29.html` and `index.html` templates, with author, project and tag metadata, filtering and pagination. The Community menu links to news, developer blogs and forums. These live pages require the corresponding extracted archive files for their original layouts; without them a basic application page remains available.
 
-`DOWNLOAD_URL` enables a real client download. `GAME_STATUS_URL` optionally points to an HTTP JSON endpoint such as `{ "online": true, "players": 12 }`. Missing or unavailable monitoring reports unknown status. `GAME_MARKET_URL` points to the game HTTP base URL (e.g. `http://127.0.0.1:43595`) for live Grand Exchange prices; without it the GE pages show labeled sample data. See [market notes](docs/market-and-hiscores.md). Game accounts remain managed by the game server.
+The site offers no client download: `/play` fills the window with the web client at `WEB_CLIENT_URL`. `GAME_STATUS_URL` optionally points to an HTTP JSON endpoint such as `{ "online": true, "players": 12 }`. Missing or unavailable monitoring reports unknown status. `GAME_MARKET_URL` points to the game HTTP base URL (e.g. `http://127.0.0.1:43595`) for live Grand Exchange prices; without it the GE pages show labeled sample data. See [market notes](docs/market-and-hiscores.md). Game accounts remain managed by the game server.
 
 ## Verify and deploy
 
@@ -60,4 +60,4 @@ The OrbStack deployment runs in the `2010scape-web` namespace behind its own Env
 
 Forums at `/forums` now connect to the application router. Administrator sessions can post and moderate; visitors can read and search. This iteration uses one website administrator account; public accounts and external authentication are deferred. See [publishing and forums](docs/publishing-and-forums.md).
 
-Grand Exchange previews at `/grand-exchange` provide original-template item pages, contrived price histories and 30/90/180-day graphs. `/hiscores` provides skill rankings and profiles, live with `GAME_HISCORES_URL` and labeled sample data without it. See [market and hiscores notes](docs/market-and-hiscores.md); live data services and game GE work remain future work.
+Grand Exchange previews at `/grand-exchange` provide original-template item pages, contrived price histories and 30/90/180-day graphs. `/hiscores` provides skill rankings and profiles, live with `GAME_API_URL` and `GAME_API_TOKEN` (see [game accounts](docs/game-accounts.md)) and labeled sample data without them. See [market and hiscores notes](docs/market-and-hiscores.md); live data services and game GE work remain future work.

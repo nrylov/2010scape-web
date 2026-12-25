@@ -46,7 +46,7 @@ export class ForumStore {
   }
   async identify(actor: ForumActor): Promise<ForumActor> {
     if (!actor.id || actor.id.length > 128 || !actor.name || actor.name.length > 40) throw new ForumError("Invalid account identity.", 401);
-    await this.sql`INSERT INTO forum_profiles (account_id,name,role,last_seen) VALUES (${actor.id},${actor.name},'member',${Date.now()}) ON CONFLICT(account_id) DO UPDATE SET name=${actor.name}, last_seen=${Date.now()}`;
+    await this.sql`INSERT INTO forum_profiles (account_id,name,role,last_seen) VALUES (${actor.id},${actor.name},${actor.role === 'admin' ? 'admin' : 'member'},${Date.now()}) ON CONFLICT(account_id) DO UPDATE SET name=${actor.name}, role=CASE WHEN ${actor.role === 'admin' ? 1 : 0}=1 THEN 'admin' ELSE forum_profiles.role END, last_seen=${Date.now()}`;
     const row = (await this.sql`SELECT role FROM forum_profiles WHERE account_id=${actor.id}`)[0];
     // A website administrator session may moderate without conferring game rights.
     return { ...actor, role: actor.role === "admin" ? "admin" : row.role };

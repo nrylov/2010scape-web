@@ -6,7 +6,8 @@ import { gameApi } from "./game-api";
 import {renderContent, type ContentFormat} from "./richtext";
 import { Store, ValidationError } from "./store";
 import { ArchiveSite } from "./archive";
-import { layout, escape, newsList, archiveNews, date, editor, field } from "./view";
+import { layout, escape, newsList, archiveNews, archiveDevblogs, date, editor, field } from "./view";
+import { MAX_UPLOAD_BYTES, UPLOAD_TYPES, sniffImage } from "./uploads";
 import { resolve } from "node:path";
 export interface Config {
   databaseUrl?: string;
@@ -16,7 +17,6 @@ export interface Config {
   siteOrigin?: string;
   gameStatusUrl?: string;
   gameMarketUrl?: string;
-  downloadUrl?: string;
   /** The game's private website API: live prices, hiscores and sign-in. */
   gameApiUrl?: string;
   gameApiToken?: string;
@@ -150,14 +150,15 @@ export async function createApp(config: Config = {}) {
       if (accountResponse) return accountResponse;
       const forumResponse = await forum.handle(req, ip);
       if (forumResponse) return forumResponse;
-      if (req.method === 'GET' && path === '/editor.js')
-        return new Response(Bun.file(resolve(import.meta.dir,'../public/editor.js')), {headers:{'Content-Type':'text/javascript; charset=utf-8','X-Content-Type-Options':'nosniff'}});
+      if (req.method === 'GET' && (path === '/editor.js' || path === '/menu.js'))
+        return new Response(Bun.file(resolve(import.meta.dir,'../public'+path)), {headers:{'Content-Type':'text/javascript; charset=utf-8','X-Content-Type-Options':'nosniff'}});
       if (req.method === "GET" && path === "/") {
         const rows = await store.list();
         if (archive) {
           const state = await status();
           const body = await archive.renderHome(archiveNews(rows.slice(0, 5)),
-            `<b>2010scape</b> · <a href="/status">Game status: ${escape(state.state)}</a>`);
+            `<b>2010scape</b> · <a href="/status">Game status: ${escape(state.state)}</a>`,
+            archiveDevblogs((await store.list(false, 'devblog')).slice(0, 5)));
           return new Response(body, { headers });
         }
         return page("Website reference needed", `<section class="panel"><h1>2010scape</h1><p>The original website files are needed to display the 2010 site. Place the extracted date folder at <code>local/website-reference/2010-07-18</code> or set <code>WEBSITE_ARCHIVE_ROOT</code>, then restart.</p><h2>Latest news</h2>${newsList(rows, 5)}</section>`);
@@ -185,21 +186,26 @@ export async function createApp(config: Config = {}) {
         }
       }
       if (req.method === "GET" && path === "/play") {
-        const link = (value: string | undefined, label: string) => {
-          try {
-            const target = new URL(/^:\d{1,5}$/.test(value ?? "") ? `https://${url.hostname}${value}/` : value || "");
-            if (["http:", "https:"].includes(target.protocol)) return `<a class="gold-button" href="${escape(target.href)}">${label}</a>`;
-          } catch {}
-          return "";
-        };
-        const web = link(config.webClientUrl, "Play in your browser");
-        const download = link(config.downloadUrl, "Download the Java client");
-        return page(
-          "Play 2010scape",
-          `<section class="panel"><h1>Your adventure starts here</h1><p>2010scape is a revision 623 (October 2010) world.</p>${web || download ? `<p>${web} ${download}</p>` : '<div class="notice">A game client has not been configured yet. Ask the server operator how to connect.</div>'}<h2>Getting started</h2><ol><li>${web ? "Open the browser client; there is nothing to install." : "Get the game client."}</li><li>Choose a username and password at the login screen. A new username creates your account the first time you log in.</li><li>Remember your password: this website cannot reset it.</li></ol><p><a href="/status">Check the current server status ›</a></p></section>`,
-          200,
-          "Play",
+        // As on the 2010 site, "Play Now" is one page that fills the window with the game.
+        let client: URL | undefined;
+        try {
+          const target = new URL(/^:\d{1,5}$/.test(config.webClientUrl ?? "") ? `https://${url.hostname}${config.webClientUrl}/` : config.webClientUrl || "");
+          if (["http:", "https:"].includes(target.protocol)) client = target;
+        } catch {}
+        if (!client)
+          return page("Play 2010scape", '<section class="panel"><h1>Play 2010scape</h1><div class="notice">A game client has not been configured yet. Ask the server operator how to connect.</div></section>', 200, "Play");
+        return new Response(
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000"><title>2010scape</title><link rel="stylesheet" href="/play.css"></head><body><iframe src="${escape(client.href)}" title="2010scape game client" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; screen-wake-lock" autofocus></iframe></body></html>`,
+          { headers: { ...headers, "Content-Security-Policy": `default-src 'none'; style-src 'self'; frame-src ${client.origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } },
         );
+      }
+      if (req.method === "GET" && path === "/play.css")
+        return new Response(Bun.file(resolve(import.meta.dir, "../public/play.css")), { headers: { "Content-Type": "text/css; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
+      const picture = req.method === "GET" && /^\/uploads\/([a-f0-9-]{36}\.(png|jpg|gif|webp))$/.exec(path);
+      if (picture) {
+        const data = await store.upload(picture[1]!);
+        if (data)
+          return new Response(new Uint8Array(data), { headers: { "Content-Type": UPLOAD_TYPES[picture[2]!]!, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "public, max-age=31536000, immutable" } });
       }
       if (req.method === "GET" && path === "/status") {
         const s = await status();
@@ -218,6 +224,20 @@ export async function createApp(config: Config = {}) {
             503,
           );
         const auth = await session(req);
+        if (req.method === "POST" && path === "/admin/uploads") {
+          const refuse = (error: string, status: number) => Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+          if (auth?.admin !== 1 || !(origins ?? [url.origin]).includes(req.headers.get("origin") ?? "") || req.headers.get("x-csrf-token") !== auth.csrf)
+            return refuse("Sign in again, then retry the upload.", 403);
+          const size = Number(req.headers.get("content-length"));
+          if (!(size > 0 && size <= MAX_UPLOAD_BYTES)) return refuse("Pictures can be up to 4 MB.", 413);
+          const data = new Uint8Array(await req.arrayBuffer());
+          if (data.length > MAX_UPLOAD_BYTES) return refuse("Pictures can be up to 4 MB.", 413);
+          const extension = sniffImage(data);
+          if (!extension) return refuse("Choose a PNG, JPEG, GIF or WebP picture.", 415);
+          const name = `${crypto.randomUUID()}.${extension}`;
+          await store.addUpload(name, data);
+          return Response.json({ url: `/uploads/${name}` }, { headers: { "Cache-Control": "no-store" } });
+        }
         if (req.method === "GET" && path === "/admin/login") {
           if (auth?.admin === 1) return redirect("/admin");
           const fresh = auth ? null : await newSession(false);
@@ -295,6 +315,11 @@ export async function createApp(config: Config = {}) {
             if (body.length > 30000 || !['plain','markdown'].includes(format)) return Response.json({error:'Invalid preview'},{status:400});
             return Response.json({html:renderContent(body,format as ContentFormat)},{headers:{'Cache-Control':'no-store'}});
           }
+          const removal = /^\/admin\/announcements\/([^/]+)\/delete$/.exec(path);
+          if (removal) {
+            if (form.get("confirm") === "yes") await store.delete(removal[1]!);
+            return redirect("/admin");
+          }
           if (/^\/admin\/announcements(?:\/[^/]+)?$/.test(path)) {
             const id = path.split("/")[3];
             try {
@@ -306,6 +331,7 @@ export async function createApp(config: Config = {}) {
                 kind: form.get('kind') ?? undefined, format: form.get('format') ?? undefined,
                 author: form.get('author') ?? undefined, category: form.get('category') ?? undefined,
                 project: form.get('project') ?? undefined, tags: form.get('tags') ?? undefined, summary: form.get('summary') ?? undefined,
+                image: form.get('image') ?? undefined, icon: form.get('icon') ?? undefined,
               });
               return redirect("/admin");
             } catch (error) {
@@ -318,7 +344,7 @@ export async function createApp(config: Config = {}) {
                   error instanceof ValidationError
                     ? error.message
                     : "Unable to save. Please try again.",
-                  Object.fromEntries(['title','body','kind','format','author','category','project','tags','summary','state'].map(key=>[key,form.get(key)??''])) as Partial<import('./store').Announcement>,
+                  Object.fromEntries(['title','body','kind','format','author','category','project','tags','summary','state','image','icon'].map(key=>[key,form.get(key)??''])) as Partial<import('./store').Announcement>,
                 ),
                 400,
               );
@@ -331,6 +357,16 @@ export async function createApp(config: Config = {}) {
             "Announcements",
             `<section class="panel"><div class="section-heading"><h1>News and developer posts</h1><p><a href="/forums">Visit and moderate the forums</a></p><form method="post" action="/admin/logout">${field(auth.csrf)}<button type="submit">Log out</button></form></div><p><a class="gold-button" href="/admin/announcements/new">Create post</a></p>${(await store.list(true)).map((row) => `<article class="admin-row"><a href="/admin/announcements/${escape(row.id)}">${escape(row.title)}</a><span class="badge">${escape(row.kind)} · ${escape(row.state)}</span><small>Updated ${date(row.updated_at)}</small></article>`).join("") || "<p>No announcements yet. Create your first update.</p>"}</section>`,
           );
+        const preview = req.method === "GET" && /^\/admin\/announcements\/([^/]+)\/preview$/.exec(path);
+        if (preview) {
+          const row = await store.get(preview[1]!, true);
+          if (row) {
+            const shown = { ...row, published_at: row.published_at ?? Date.now() };
+            const body = renderContent(row.body, row.format);
+            const original = await archive?.renderEditorial(shown, body);
+            return original ? new Response(original, { headers }) : page(row.title, `<article class="panel"><h1>${escape(row.title)}</h1><div class="editorial-body">${body}</div></article>`);
+          }
+        }
         if (req.method === "GET" && path === "/admin/announcements/new")
           return page("Create announcement", editor(auth.csrf));
         if (

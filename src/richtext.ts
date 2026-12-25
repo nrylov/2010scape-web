@@ -16,7 +16,7 @@ export function safeContentUrl(value: string, image = false): string | undefined
 /** `images: false` turns pictures into links, so that a post cannot make readers' browsers call another server. */
 function inline(source: string, depth = 0, images = true): string {
   if (depth > 4) return escape(source);
-  const tokens = /`([^`\n]+)`|(!?)\[([^\]\n]*)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|_([^_\n]+)_|\\([\\`*_\[\]#!])/g;
+  const tokens = /`([^`\n]+)`|(!?)\[([^\]\n]{0,300})\]\(([^)\n]{1,2000})\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|_([^_\n]+)_|\\([\\`*_\[\]#!])/g;
   let output = '', previous = 0;
   for (const match of source.matchAll(tokens)) {
     output += escape(source.slice(previous, match.index));
@@ -25,7 +25,7 @@ function inline(source: string, depth = 0, images = true): string {
       let image = match[2] === '!';
       const url = safeContentUrl(match[4]!, image);
       // Pictures from this site stay pictures.
-      if (image && !images && !url?.startsWith('/assets/')) image = false;
+      if (image && !images && !(url?.startsWith('/assets/') && !/\.\.|%2e/i.test(url))) image = false;
       output += !url ? escape(match[0]) : image
         ? `<img src="${escape(url)}" alt="${escape(match[3]!)}" loading="lazy" decoding="async">`
         : `<a href="${escape(url)}" rel="nofollow noopener noreferrer">${inline(match[3]! || url, depth + 1, images)}</a>`;
