@@ -61,9 +61,9 @@ page. These values are not historical RuneScape prices.
 ## Hiscores
 
 `/hiscores` reuses the original 2010 hiscores page, its skill icons, tables and
-search controls, for Overall and all 25 skills. With `GAME_API_URL` (the
-game HTTP base URL) it reads the game server's `/hiscores` and
-`/hiscores/player` API, which exposes only names, levels and experience of
+search controls, for Overall and all 25 skills. With `GAME_API_URL` and
+`GAME_API_TOKEN` it reads `/v1/hiscores` and
+`/v1/hiscores/player` on the game's private web API, which exposes only names, levels and experience of
 characters that have gained experience. Responses are cached for a minute. A
 game server without that API, or an unreachable one, gives 503 rather than
 sample ranks. Without the setting, labeled sample ranks are shown. No game-save
