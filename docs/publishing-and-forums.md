@@ -65,3 +65,9 @@ the entire inert archive form, avoiding disabled/nested forms, and retains the
 original author/project/tag layout and Filter Posts image button. Regression
 coverage includes filtering published posts and verifying a usable single form.
 Website checks passed (40 local tests, including deferred uncommitted auth tests).
+
+## Posting news and developer blogs (2026-12-24)
+
+Sign in at `/admin`. News posts take a category and an optional headline picture, which the front page shows as large art beside the story; without one it shows the category's small 2010 icon. Developer blogs take a picture from the original set, a project and tags, and appear in the front page's Developers' Blog table. Pictures (PNG, JPEG, GIF or WebP, up to 4 MB) can be uploaded straight from the editor; they are stored in the site database and served from `/uploads/`, so they survive redeploys and are part of database backups. An uploaded picture's address is public as soon as it is uploaded, even while the post is a draft. A saved post can be previewed as the live page before publishing, and deleted.
+
+`/play` fills the window with the web client, as the 2010 site's Play Now did. The site offers no client download.

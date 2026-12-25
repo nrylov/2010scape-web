@@ -11,4 +11,3 @@ data:
   # Leave optional integrations disabled until their real endpoints exist.
   GAME_STATUS_URL: ""
   GAME_MARKET_URL: ""
-  DOWNLOAD_URL: ""

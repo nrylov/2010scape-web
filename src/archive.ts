@@ -51,13 +51,23 @@ const contained = (root: string, file: string) => {
 };
 
 const editorialDate = (stamp:number) => new Date(Number(stamp)).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).replaceAll(' ','-');
-const CATEGORIES = ['Game Updates','Website Updates','Customer Support','Technical','Community','Behind the Scenes'];
+const CATEGORIES = ['Game Updates','Website Updates','Customer Support','Technical','Behind the Scenes'];
 const newsIcon = (category:string) => ({'Game Updates':'mini_game_updates.gif','Website Updates':'mini_website.gif','Customer Support':'mini_customer_support.gif','Technical':'mini_technical.gif','Community':'mini_all_categories.gif','Behind the Scenes':'mini_behind_the_scenes.gif'}[category] ?? 'mini_all_categories.gif');
-const newsCategories = () => ['All Categories',...CATEGORIES].map(category=>`<span class="newsNavcat"><img src="/assets/site/img/news/${newsIcon(category)}" alt="">&nbsp;<a class="white" href="/news${category==='All Categories'?'':'?category='+encodeURIComponent(category)}">${escaped(category)}</a></span>`).join(' ')+'<br><hr>';
+const newsCategories = () => ['All Categories',...CATEGORIES].map(category=>`<span class="newsNavcat"><img src="/assets/site/img/news/${newsIcon(category)}" alt="">&nbsp;<a class="white" href="/news${category==='All Categories'?'':'?category='+encodeURIComponent(category)}">${escaped(category==='Website Updates'?'Website':category)}</a></span>`).join(' ')+'<br><hr>';
 const editorialPager = (base:string,options:{page:number;pages:number;category?:string;author?:string;project?:string;tag?:string}) => {
  const href=(page:number)=>{const query=new URLSearchParams();for(const key of ['category','author','project','tag'] as const)if(options[key])query.set(key,options[key]!);query.set('page',String(page));return base+'?'+escaped(query.toString());};
- return `<nav class="editorial-pagination" aria-label="Pages">${options.page>1?`<a href="${href(options.page-1)}">‹ Previous</a>`:''} <span>Page ${options.page} of ${options.pages}</span> ${options.page<options.pages?`<a href="${href(options.page+1)}">Next ›</a>`:''}</nav>`;
+ const arrow=(page:number,file:string,label:string)=>`<a href="${href(page)}"><img src="/assets/site/img/news/${file}.gif" alt="${label}" title="${label}"></a>`;
+ return `<nav class="editorial-pagination" aria-label="Pages">${options.page>1?arrow(1,'arrow_back_first','First')+arrow(options.page-1,'arrow_back','Previous'):''} <span>Page ${options.page} of ${options.pages}</span> ${options.page<options.pages?arrow(options.page+1,'arrow_forward','Next')+arrow(options.pages,'arrow_forward_last','Last'):''}</nav>`;
 };
+/** 2010scape is played in the browser, so the 2010 page offers no game client to download. */
+function withoutClientDownload(source: string): string {
+  const at = source.indexOf('windowsclient2.jpg');
+  if (at < 0) return source;
+  const card = '<div class="inner_brown_box">', start = source.lastIndexOf(card, at), end = source.indexOf(card, at);
+  if (start < 0 || end < 0) return source;
+  return (source.slice(0, start) + source.slice(end))
+    .replace(/These are the only official RuneScape downloads\.[\s\S]*?client from here\./, '');
+}
 
 export class ArchiveSite {
   private readonly pageRoutes = new Map<string, {host:string;path:string}>();
@@ -193,7 +203,9 @@ export class ArchiveSite {
       /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi,
       (_all, open, css, close) => open + this.css(css, host, path) + close,
     );
+    source = withoutClientDownload(source);
     const rewriter = new HTMLRewriter()
+      .on('#menus a.fly[href$="options.html"]', { element(element) { element.remove(); } })
       .on("script,iframe,object,embed,applet,base,frame,frameset,#advert", {
         element(element) {
           element.remove();
@@ -263,11 +275,13 @@ export class ArchiveSite {
             '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
             { html: true },
           );
-          element.append('<link rel="stylesheet" href="/site-overrides.css">', {
+          element.append('<link rel="stylesheet" href="/site-overrides.css"><script src="/menu.js" defer></script>', {
             html: true,
           });
         },
       })
+      // After the rewrite above, so these application routes are not mapped as source paths.
+      .on('#menus a.fly[href*="m%3dcreate"]', { element(element) { element.setAttribute("href", "/play"); } })
       .on("#home", {
         element(element) {
           element.setAttribute("href", "/");
@@ -320,6 +334,7 @@ export class ArchiveSite {
   async renderHome(
     announcementsMarkup: string,
     statusMarkup?: string,
+    devblogMarkup?: string,
   ): Promise<string> {
     const clean = await this.sanitize(
       this.index,
@@ -331,6 +346,12 @@ export class ArchiveSite {
         element.setInnerContent(announcementsMarkup, { html: true });
       },
     });
+    if (devblogMarkup !== undefined)
+      rewriter.on("#devblog .sectionBody", {
+        element(element) {
+          element.setInnerContent(devblogMarkup, { html: true });
+        },
+      });
     if (statusMarkup !== undefined)
       rewriter.on("#players", {
         element(element) {
@@ -408,7 +429,7 @@ export class ArchiveSite {
     const title = blog ? "Developers' Blogs" : 'Latest News';
     const base = blog ? '/devblog' : '/news';
     const pagination = editorialPager(base,options);
-    const entries = blog ? rows.map(row => `<div class="listPost"><h3><span class="postDetails"><a class="postTitle" href="/devblog/${escaped(row.id)}">${escaped(row.title)}</a> by <a class="postAuthor" href="/devblog?author=${encodeURIComponent(row.author)}">${escaped(row.author)}</a></span><span class="postDate">${editorialDate(row.published_at!)}</span></h3><div class="postImage"><img src="/assets/services/m%3ddevblog/images/icon/dev.png" alt="Development"></div><p>${escaped(row.summary || contentExcerpt(row.body))} <a href="/devblog/${escaped(row.id)}">Read&nbsp;More</a></p><div class="postMeta"><b>Project:</b> <a href="/devblog?project=${encodeURIComponent(row.project)}">${escaped(row.project)}</a><br><b>Tags:</b> ${row.tags.split(',').filter(tag=>tag.trim()).map(tag=>`<a href="/devblog?tag=${encodeURIComponent(tag.trim())}">${escaped(tag.trim())}</a>`).join(', ')}</div></div>`).join('') || '<p class="editorial-empty">No developer posts have been published yet.</p>'
+    const entries = blog ? rows.map(row => `<div class="listPost"><h3><span class="postDetails"><a class="postTitle" href="/devblog/${escaped(row.id)}">${escaped(row.title)}</a> by <a class="postAuthor" href="/devblog?author=${encodeURIComponent(row.author)}">${escaped(row.author)}</a></span><span class="postDate">${editorialDate(row.published_at!)}</span></h3><div class="postImage"><img src="/assets/services/m%3ddevblog/images/icon/${escaped(row.icon || 'dev')}.png" alt=""></div><p>${escaped(row.summary || contentExcerpt(row.body,190))} <a href="/devblog/${escaped(row.id)}">Read&nbsp;More</a></p><div class="postMeta"><b>Project:</b> <a href="/devblog?project=${encodeURIComponent(row.project)}">${escaped(row.project)}</a><br><b>Tags:</b> ${row.tags.split(',').filter(tag=>tag.trim()).map(tag=>`<a href="/devblog?tag=${encodeURIComponent(tag.trim())}">${escaped(tag.trim())}</a>`).join(', ')}</div></div>`).join('') || '<p class="editorial-empty">No developer posts have been published yet.</p>'
       : '<tr class="row_a"><td width="30%" id="titleCat"><b>Category</b></td><td width="50%" id="titleTitle"><b>News Item</b></td><td width="20%" class="date"><b>Date</b></td></tr>' + (rows.map(row=>`<tr class="pad"><td><a class="catLink" href="/news?category=${encodeURIComponent(row.category)}"><img src="/assets/site/img/news/${newsIcon(row.category)}" alt=""><span>${escaped(row.category)}</span></a></td><td><a class="titleLink" href="/news/${escaped(row.id)}">${escaped(row.title)}</a></td><td class="date">${editorialDate(row.published_at!)}</td></tr>`).join('') || '<tr><td colspan="3">No news has been published yet.</td></tr>');
     const select = (name:string,values:string[],selected='') => `<label>${name[0]!.toUpperCase()+name.slice(1)} <select name="${name}"><option value="">All</option>${[...new Set(values)].filter(Boolean).sort().map(value=>`<option value="${escaped(value)}"${selected===value?' selected':''}>${escaped(value)}</option>`).join('')}</select></label>`;
     const filters = `<h3>Filter Posts</h3><div id="filterAuthor">${select('author',options.all.map(r=>r.author),options.author)}</div><div id="filterProject">${select('project',options.all.map(r=>r.project),options.project)}</div><div id="filterTag">${select('tag',options.all.flatMap(r=>r.tags.split(',').map(tag=>tag.trim())),options.tag)}</div><div id="filterButton"><button type="submit"><img src="/assets/site/img/devblog/filter.png" alt="Filter Posts"></button></div><br class="clear">`;

@@ -1,7 +1,10 @@
 import {sqlTransaction} from "./sql-transactions";
 import { SQL } from "bun";
 import { mkdir } from "node:fs/promises";
+import { safeContentUrl } from "./richtext";
 export type PostKind = "news" | "devblog";
+/** The developer-blog category pictures that shipped with the 2010 site. */
+export const DEVBLOG_ICONS = ["dev", "design", "graphics", "audio", "qa", "qna", "edit", "manage", "technical"] as const;
 export interface Announcement {
   kind: PostKind;
   format: "plain" | "markdown";
@@ -10,6 +13,10 @@ export interface Announcement {
   project: string;
   tags: string;
   summary: string;
+  /** Headline picture for news; empty for the category icon. */
+  image: string;
+  /** Developer-blog picture; one of DEVBLOG_ICONS. */
+  icon: string;
   id: string;
   title: string;
   body: string;
@@ -94,9 +101,10 @@ export class Store {
       const columns = /^postgres(?:ql)?:/.test(url)
         ? (await tx`SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'announcements'`).map((row: any) => row.name)
         : (await tx`PRAGMA table_info(announcements)`).map((row: any) => row.name);
-      for (const [name, fallback] of Object.entries({kind:'news',format:'plain',author:'2010scape team',category:'Game Updates',project:'Development',tags:'',summary:''})) {
+      for (const [name, fallback] of Object.entries({kind:'news',format:'plain',author:'2010scape team',category:'Game Updates',project:'Development',tags:'',summary:'',image:'',icon:'dev'})) {
         if (!columns.includes(name)) await tx.unsafe(`ALTER TABLE announcements ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${fallback}'`);
       }
+      await tx.unsafe(`CREATE TABLE IF NOT EXISTS uploads (name TEXT PRIMARY KEY, data ${/^postgres(?:ql)?:/.test(url) ? 'BYTEA' : 'BLOB'} NOT NULL, created_at BIGINT NOT NULL)`);
       await tx`CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, csrf TEXT NOT NULL, admin INTEGER NOT NULL, expires_at BIGINT NOT NULL)`;
       await tx`CREATE TABLE IF NOT EXISTS login_limits (id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires_at BIGINT NOT NULL)`;
     });
@@ -117,7 +125,7 @@ export class Store {
   }
   async save(input: {
     id?: string; title: string; body: string; state: string; kind?: string;
-    format?: string; author?: string; category?: string; project?: string; tags?: string; summary?: string;
+    format?: string; author?: string; category?: string; project?: string; tags?: string; summary?: string; image?: string; icon?: string;
   }) {
     const id = input.id ?? crypto.randomUUID(), now = Date.now();
     const old = input.id ? await this.get(input.id, true) : undefined;
@@ -127,6 +135,9 @@ export class Store {
     const category = (input.category ?? old?.category ?? 'Game Updates').trim();
     const project = (input.project ?? old?.project ?? 'Development').trim();
     const tags = (input.tags ?? old?.tags ?? '').trim(), summary = (input.summary ?? old?.summary ?? '').trim();
+    const image = (input.image ?? old?.image ?? '').trim(), icon = input.icon ?? old?.icon ?? 'dev';
+    if ((image && (image.length > 500 || !safeContentUrl(image, true))) || !(DEVBLOG_ICONS as readonly string[]).includes(icon))
+      throw new ValidationError('Choose a picture uploaded here, an /assets/ picture or an https:// address.');
     if (!input.title.trim() || input.title.length > 160 || !input.body.trim() || input.body.length > 30000
       || !['draft','published'].includes(input.state) || !['news','devblog'].includes(kind)
       || !['plain','markdown'].includes(format) || author.length > 80 || category.length > 80
@@ -137,12 +148,21 @@ export class Store {
         const current = (await tx`SELECT * FROM announcements WHERE id=${id}`)[0];
         if (!current) throw new ValidationError('Announcement not found.');
         const published = input.state === 'published' ? (current.published_at ?? now) : null;
-        await tx`UPDATE announcements SET title=${input.title.trim()},body=${input.body.trim()},state=${input.state},updated_at=${now},published_at=${published},kind=${kind},format=${format},author=${author},category=${category},project=${project},tags=${tags},summary=${summary} WHERE id=${id}`;
+        await tx`UPDATE announcements SET title=${input.title.trim()},body=${input.body.trim()},state=${input.state},updated_at=${now},published_at=${published},kind=${kind},format=${format},author=${author},category=${category},project=${project},tags=${tags},summary=${summary},image=${image},icon=${icon} WHERE id=${id}`;
       } else {
-        await tx`INSERT INTO announcements (id,title,body,state,created_at,updated_at,published_at,kind,format,author,category,project,tags,summary) VALUES (${id},${input.title.trim()},${input.body.trim()},${input.state},${now},${now},${input.state==='published'?now:null},${kind},${format},${author},${category},${project},${tags},${summary})`;
+        await tx`INSERT INTO announcements (id,title,body,state,created_at,updated_at,published_at,kind,format,author,category,project,tags,summary,image,icon) VALUES (${id},${input.title.trim()},${input.body.trim()},${input.state},${now},${now},${input.state==='published'?now:null},${kind},${format},${author},${category},${project},${tags},${summary},${image},${icon})`;
       }
       return id;
     });
+  }
+  async delete(id: string) {
+    await this.sql`DELETE FROM announcements WHERE id=${id}`;
+  }
+  async addUpload(name: string, data: Uint8Array) {
+    await this.sql`INSERT INTO uploads (name, data, created_at) VALUES (${name}, ${data}, ${Date.now()})`;
+  }
+  async upload(name: string): Promise<Uint8Array | undefined> {
+    return (await this.sql`SELECT data FROM uploads WHERE name=${name}`)[0]?.data;
   }
   async loginAttempt(key: string) {
     const now = Date.now(),

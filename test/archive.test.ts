@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { ArchiveSite } from "../src/archive";
 import { createApp } from "../src/app";
+/** Every archived script is removed; the only script served is the application's menu helper. */
+const withoutHelper = (html: string) => html.replace('<script src="/menu.js" defer></script>', "");
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -215,7 +217,7 @@ describe("archived website adapter", () => {
       "evil.invalid",
       'http-equiv="refresh"',
     ])
-      expect(home.toLowerCase()).not.toContain(unsafe);
+      expect(withoutHelper(home).toLowerCase()).not.toContain(unsafe);
     expect(home).toContain('data-archive-disabled="true"');
     expect(home).toContain("disabled");
     const page = await site.renderPage(
@@ -321,7 +323,7 @@ describe("archived website adapter", () => {
     expect(html).toContain("/assets/site/css/global-34.css");
     expect(html).toContain("Current local update");
     expect(html).not.toContain("104,681");
-    expect(html).not.toContain("<script");
+    expect(withoutHelper(html)).not.toContain("<script");
     const css = await site.serve(
       request("/assets/site/css/global-34.css"),
     );

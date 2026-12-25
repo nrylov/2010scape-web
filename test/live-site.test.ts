@@ -25,10 +25,13 @@ test("a game server without the API is an error, not an empty table", async () =
   await expect(old.player("alice")).rejects.toThrow();
 });
 
-test("the play link keeps the visitor's hostname", async () => {
+test("Play Now fills the window with the client, on the visitor's hostname", async () => {
   const app = await createApp({ databaseUrl: "sqlite://:memory:", webClientUrl: ":8470" });
-  const html = await (await app.handle(new Request("https://studio.example:8480/play"))).text();
-  expect(html).toContain('href="https://studio.example:8470/"');
+  const response = await app.handle(new Request("https://studio.example:8480/play"));
+  const html = await response.text();
+  expect(html).toContain('<iframe src="https://studio.example:8470/"');
+  expect(html).not.toContain("download");
+  expect(response.headers.get("content-security-policy")).toContain("frame-src https://studio.example:8470;");
   await app.close();
 });
 
