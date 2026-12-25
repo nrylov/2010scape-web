@@ -10,7 +10,8 @@ const app = await createApp({
   gameStatusUrl: process.env.GAME_STATUS_URL,
   gameMarketUrl: process.env.GAME_MARKET_URL,
   downloadUrl: process.env.DOWNLOAD_URL,
-  gameHiscoresUrl: process.env.GAME_HISCORES_URL,
+  gameApiUrl: process.env.GAME_API_URL,
+  gameApiToken: process.env.GAME_API_TOKEN,
   webClientUrl: process.env.WEB_CLIENT_URL,
   archiveRoot: process.env.WEBSITE_ARCHIVE_ROOT,
 });

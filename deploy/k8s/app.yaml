@@ -15,7 +15,8 @@ data:
   WEBSITE_ARCHIVE_ROOT: /srv/website-reference
   GAME_STATUS_URL: http://2010scape-game.2010scape-webclient.svc.cluster.local:43595/status
   GAME_MARKET_URL: http://2010scape-game.2010scape-webclient.svc.cluster.local:43595
-  GAME_HISCORES_URL: http://2010scape-game.2010scape-webclient.svc.cluster.local:43595
+  # The private website API (game repo: deploy/web-api). Used once its token secret exists.
+  GAME_API_URL: http://2010scape-game-web-api.2010scape-webclient.svc.cluster.local:43596
   WEB_CLIENT_URL: ":8470"
 ---
 apiVersion: apps/v1
@@ -47,6 +48,7 @@ spec:
           envFrom: [{ configMapRef: { name: 2010scape-web-config } }]
           env:
             - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: 2010scape-web-secrets, key: DATABASE_URL } } }
+            - { name: GAME_API_TOKEN, valueFrom: { secretKeyRef: { name: 2010scape-web-game-api, key: token, optional: true } } }
             - { name: ADMIN_PASSWORD_HASH, valueFrom: { secretKeyRef: { name: 2010scape-web-secrets, key: ADMIN_PASSWORD_HASH } } }
           startupProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 2, failureThreshold: 60 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 20, timeoutSeconds: 3 }
@@ -110,3 +112,14 @@ spec:
   volumeClaimTemplates:
     - metadata: { name: data }
       spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 2Gi } } }
+---
+# Only the website reaches its database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: 2010scape-web-postgres, namespace: 2010scape-web }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: 2010scape-web-postgres } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: 2010scape-web } } }]
+      ports: [{ port: 5432 }]

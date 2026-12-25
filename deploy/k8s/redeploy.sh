@@ -43,7 +43,7 @@ deploy() {
   ref=$(git rev-parse --verify "${1:-HEAD}^{commit}"); sha=$(git rev-parse --short=10 "$ref"); img=$APP:$sha
   rm -rf "$src"; mkdir -p "$src"; (umask 022; git archive "$ref" | tar -x -C "$src")   # a commit, never the working tree
   $D build -t "$img" "$src"; rm -rf "$src"
-  sed -e "s|__IMAGE__|$img|" -e "s|__ORIGINS__|$(origins)|" -e "s|__ARCHIVE__|$ARCHIVE|" -e "s|__CONFIG_SHA__|$(origins | shasum -a 256 | cut -c1-16)|" deploy/k8s/app.yaml > "$m"
+  sed -e "s|__IMAGE__|$img|" -e "s|__ORIGINS__|$(origins)|" -e "s|__ARCHIVE__|$ARCHIVE|" -e "s|__CONFIG_SHA__|$({ origins; $K get secret 2010scape-web-game-api -o jsonpath='{.metadata.resourceVersion}' 2>/dev/null || true; } | shasum -a 256 | cut -c1-16)|" deploy/k8s/app.yaml > "$m"
   kubectl --context "${KUBE_CONTEXT:-orbstack}" create namespace $NS >/dev/null 2>&1 || true
   cert
   $K create secret tls $APP-tls --cert="$W/tls/tls.crt" --key="$W/tls/tls.key" --dry-run=client -o yaml | $K apply -f -

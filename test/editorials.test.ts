@@ -44,7 +44,7 @@ test('existing SQLite announcements migrate as plain news without reinterpreting
 test('application connects administrator publishing, forum controls and safe composer previews',async()=>{
  const app=await fixture(),auth=await login(app);
  expect((await app.handle(request('/forums'))).status).toBe(200);
- expect((await app.handle(request('/account/login'))).status).toBe(404);
+ expect((await app.handle(request('/account/register'))).status).toBe(404);
  expect((await app.handle(request('/forum.css'))).status).toBe(200);
  const compose=await(await app.handle(request('/forums/boards/general/new',auth.cookie))).text();
  expect(compose).toContain('data-format="bold"');expect(compose).toContain('data-format="image"');expect(compose).toContain('data-preview-url="/forums/preview"');

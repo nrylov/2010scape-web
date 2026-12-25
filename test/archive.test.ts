@@ -184,7 +184,7 @@ describe("archived website adapter", () => {
     expect(home).not.toContain("104,681");
     expect(home).toContain('href="/status"');
     expect(home).toContain('href="/play"');
-    expect(home).toContain('href="/admin"');
+    expect(home).toContain('href="/account"');
     expect(home).toContain('href="/forums"');
     expect(home).toContain('<span class="ts">Community</span>');
     expect(home).not.toContain('<span class="ts">News</span>');

@@ -28,7 +28,7 @@ async function fixture(archive?:ArchiveSite) {
 test("forum: game identity boundary, CSRF and ownership protect live threads and edit history",async()=>{
   const f=await fixture();
   expect((await f.get("/forums"))!.status).toBe(200);
-  expect((await f.get("/forums/boards/general/new"))!.headers.get("location")).toStartWith("/admin/login?returnTo=");
+  expect((await f.get("/forums/boards/general/new"))!.headers.get("location")).toStartWith("/account/login?returnTo=");
   expect((await f.post("/forums/boards/general/threads",{title:"No",body:"No",csrf:"x"}))!.status).toBe(401);
   expect((await f.post("/forums/boards/general/threads",{title:"No",body:"No",csrf:"bad"},"alice"))!.status).toBe(403);
   expect((await f.post("/forums/boards/general/threads",{title:"No",body:"No",csrf:"alice-csrf"},"alice","https://evil.invalid"))!.status).toBe(403);
@@ -51,7 +51,7 @@ test("forum: game identity boundary, CSRF and ownership protect live threads and
   const replyHtml=await (await f.get(`/forums/threads/${id}`))!.text();
   expect(replyHtml).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(replyHtml).not.toContain('href="javascript:');
-  expect(replyHtml).toContain('src="https://example.com/p.png"');
+  expect(replyHtml).toContain('href="https://example.com/p.png"');expect(replyHtml).not.toContain('src="https://example.com/p.png"');
   expect((await f.get(`/forums/threads/${id}`,undefined,"HEAD"))!.body).toBeNull();
 });
 

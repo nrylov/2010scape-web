@@ -53,7 +53,7 @@ export async function createForum(deps: ForumDependencies) {
   headers.set("X-Content-Type-Options","nosniff");
   headers.set("Referrer-Policy","same-origin");
   if(!headers.has("Content-Security-Policy"))headers.set("Content-Security-Policy","default-src 'none'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
-  const signIn = (returnTo: string) => `${deps.loginPath??"/admin/login"}?returnTo=${encodeURIComponent(returnTo)}`;
+  const signIn = (returnTo: string) => `${deps.loginPath??"/account/login"}?returnTo=${encodeURIComponent(returnTo)}`;
   const page = async (input: ForumPage, status=200, head=false) => new Response(head?null:await renderForum(deps.archive,input),{status,headers});
   async function handle(req: Request, ip="local"): Promise<Response|undefined> {
     const url=new URL(req.url), path=url.pathname.replace(/\/$/,"");
@@ -74,7 +74,7 @@ export async function createForum(deps: ForumDependencies) {
         const body=data.get("body")??"";
         if(path==="/forums/preview") {
           if(body.length>20000)throw new ForumError("The post is too large.");
-          return Response.json({html:renderRichText(body)},{headers:{"Cache-Control":"no-store"}});
+          return Response.json({html:renderRichText(body,0,mod)},{headers:{"Cache-Control":"no-store"}});
         }
         const create=/^\/forums\/boards\/([a-z0-9-]{1,64})\/threads$/.exec(path);
         const reply=/^\/forums\/threads\/([a-f0-9-]{36})\/replies$/.exec(path);
@@ -150,7 +150,7 @@ export async function createForum(deps: ForumDependencies) {
         const row=await store.thread(thread[1]!,mod);
         if(!row)throw new ForumError("Thread not found.",404);
         const board=await store.board(row.board_id),p=pageNumber(url),list=await store.posts(row.id,p,mod);
-        const reply=actor&&actor.role!=="banned"&&(!(row.locked||board?.locked)||mod)?`<h2>Reply to this thread</h2>${compose(actor,`/forums/threads/${row.id}/replies`)}`:row.locked?'<p class="forum-notice">This thread is locked.</p>':!actor?`<p><a href="${escape(signIn(path))}">Administrator login</a> to reply.</p>`:"";
+        const reply=actor&&actor.role!=="banned"&&(!(row.locked||board?.locked)||mod)?`<h2>Reply to this thread</h2>${compose(actor,`/forums/threads/${row.id}/replies`)}`:row.locked?'<p class="forum-notice">This thread is locked.</p>':!actor?`<p><a href="${escape(signIn(path))}">Log in</a> to reply.</p>`:"";
         return page({...base,kind:"thread",title:row.title,description:row.hidden?"This thread is hidden from public view.":undefined,breadcrumbs:[{title:board?.title??"Board",href:`/forums/boards/${row.board_id}`}],body:posts(list.rows,row,actor),controls:pages(path,p,list.total,10)+(actor?threadControls(actor,row):""),footer:reply},200,head);
       }
       const edit=/^\/forums\/posts\/([a-f0-9-]{36})\/edit$/.exec(path);

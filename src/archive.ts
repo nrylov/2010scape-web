@@ -280,7 +280,7 @@ export class ArchiveSite {
       })
       .on("#login", {
         element(element) {
-          element.setAttribute("href", "/admin");
+          element.setAttribute("href", "/account");
         },
       })
       .on("#community", {

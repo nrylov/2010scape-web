@@ -1,6 +1,8 @@
 import { handleHiscores, gameHiscores, sampleHiscores } from "./hiscores";
 import { handleExchange, gameMarket, samplePrices } from "./exchange";
 import { createForum } from "./forum";
+import { createAccountAuth } from "./account-auth";
+import { gameApi } from "./game-api";
 import {renderContent, type ContentFormat} from "./richtext";
 import { Store, ValidationError } from "./store";
 import { ArchiveSite } from "./archive";
@@ -15,7 +17,10 @@ export interface Config {
   gameStatusUrl?: string;
   gameMarketUrl?: string;
   downloadUrl?: string;
-  gameHiscoresUrl?: string;
+  /** The game's private website API: live prices, hiscores and sign-in. */
+  gameApiUrl?: string;
+  gameApiToken?: string;
+  gameFetch?: typeof fetch;
   /** Browser client. ":8470" keeps the hostname the visitor used. */
   webClientUrl?: string;
   archiveRoot?: string;
@@ -26,10 +31,13 @@ const token = () => crypto.randomUUID() + crypto.randomUUID();
 export async function createApp(config: Config = {}) {
   const store = await Store.open(config.databaseUrl);
   const archive = await ArchiveSite.load(config.archiveRoot);
-  const hiscores = config.gameHiscoresUrl ? gameHiscores(config.gameHiscoresUrl) : sampleHiscores;
+  const game = gameApi(config.gameApiUrl, config.gameApiToken, config.gameFetch);
+  const hiscores = game ? gameHiscores(game.base, game.fetch) : sampleHiscores;
   // More than one name can reach the site (tailnet, LAN address, .local).
   const origins = config.siteOrigin?.split(",").map(value => new URL(value.trim()).origin);
-  const market = config.gameMarketUrl ? gameMarket(config.gameMarketUrl) : samplePrices;
+  // GAME_MARKET_URL is the older open route, for a game server that has no website API yet.
+  const market = game ? gameMarket(game.base, { fetch: game.fetch as typeof fetch })
+    : config.gameMarketUrl ? gameMarket(config.gameMarketUrl) : samplePrices;
   const adminEnabled = !!(config.adminPasswordHash || config.adminPassword);
   const passwordHash =
     config.adminPasswordHash ||
@@ -73,11 +81,12 @@ export async function createApp(config: Config = {}) {
     await store.sql`INSERT INTO sessions VALUES (${digest(raw)}, ${csrf}, ${admin ? 1 : 0}, ${now + 8 * 3600_000})`;
     return { raw, csrf };
   }
-  const forum = await createForum({sql: store.sql, archive, siteOrigin: origins, loginPath: "/admin/login", headers,
+  const accounts = await createAccountAuth({sql: store.sql, archive, game, origins, secureCookie: config.secureCookie, headers});
+  const forum = await createForum({sql: store.sql, archive, siteOrigin: origins, loginPath: "/account/login", headers,
     authenticate: async req => {
       const admin = await session(req);
       if (admin?.admin === 1) return {id: 'website-administrator', name: '2010scape team', role: 'admin', csrf: admin.csrf};
-      return undefined;
+      return accounts.authenticate(req);
     },
   });
   async function status() {
@@ -137,6 +146,8 @@ export async function createApp(config: Config = {}) {
       if (hiscoresResponse) return hiscoresResponse;
       const exchangeResponse = await handleExchange(req, archive, market);
       if (exchangeResponse) return exchangeResponse;
+      const accountResponse = await accounts.handle(req);
+      if (accountResponse) return accountResponse;
       const forumResponse = await forum.handle(req, ip);
       if (forumResponse) return forumResponse;
       if (req.method === 'GET' && path === '/editor.js')
